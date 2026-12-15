@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { useStudioStore } from '../../store/useStudioStore'
+import { useOfficialGLTF } from '../../utils/useOfficialGLTF'
 
 interface CustomGlbCharacterProps {
   url: string
@@ -15,7 +15,7 @@ interface CustomGlbCharacterProps {
  * auto-discovers all Morph Targets (Blendshapes), and connects them live to the inspector UI.
  */
 export function CustomGlbCharacter({ url }: CustomGlbCharacterProps) {
-  const gltf = useGLTF(url)
+  const gltf = useOfficialGLTF(url)
   const wireframe = useStudioStore((s) => s.studio.wireframe)
   const setCustomMorphNames = useStudioStore((s) => s.setCustomMorphNames)
 

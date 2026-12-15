@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { HAIR_CATALOG } from '../../types/character'
 import { useStudioStore } from '../../store/useStudioStore'
@@ -12,25 +11,29 @@ import {
   updateSkinMaterial,
 } from '../../shaders/skinSubsurfaceShader'
 import {
-  applyMorphWeightsToMeshes,
+  ACTIVE_MORPH_COUNT,
+  applyCompactedMorphWeights,
   applyWorldOffsetToBone,
   bindAccessoryToBodySkeleton,
   type BoneRestCache,
   captureBoneRestState,
-  computeMorphWeights,
+  type CompactedMeshBinding,
+  compactMeshMorphTargets,
+  writeMorphWeightsInto,
 } from '../../utils/morphEngine'
 import { useStrictDisposable } from '../../utils/useStrictDisposable'
 import { publicAssetUrl } from '../../utils/assetUrl'
+import { useOfficialGLTF } from '../../utils/useOfficialGLTF'
 
 const BASE_BODY_URL = publicAssetUrl('assets/models/base_body.glb')
 const TSHIRT_URL = publicAssetUrl('assets/models/clothing_tshirt.glb')
 const SHORTS_URL = publicAssetUrl('assets/models/clothing_shorts.glb')
 const DEFAULT_HAIR_URL = publicAssetUrl('assets/models/hair_short02.glb')
 
-useGLTF.preload(BASE_BODY_URL)
-useGLTF.preload(DEFAULT_HAIR_URL)
-useGLTF.preload(TSHIRT_URL)
-useGLTF.preload(SHORTS_URL)
+useOfficialGLTF.preload(BASE_BODY_URL)
+useOfficialGLTF.preload(DEFAULT_HAIR_URL)
+useOfficialGLTF.preload(TSHIRT_URL)
+useOfficialGLTF.preload(SHORTS_URL)
 
 interface AccessorySlotProps {
   url: string
@@ -40,7 +43,7 @@ interface AccessorySlotProps {
   colorHex: string
   roughness: number
   wireframe: boolean
-  registerMeshes: (key: string, meshes: THREE.Mesh[]) => void
+  registerBindings: (key: string, bindings: CompactedMeshBinding[]) => void
   slotKey: string
 }
 
@@ -52,16 +55,17 @@ function RiggedAccessorySlot({
   colorHex,
   roughness,
   wireframe,
-  registerMeshes,
+  registerBindings,
   slotKey,
 }: AccessorySlotProps) {
-  const gltf = useGLTF(url)
+  const gltf = useOfficialGLTF(url)
 
   const bundle = useStrictDisposable(
     () => {
       const cloned = cloneSkeleton(gltf.scene)
-      const foundMeshes: THREE.Mesh[] = []
+      const bindings: CompactedMeshBinding[] = []
       const mats: THREE.MeshPhysicalMaterial[] = []
+      const geometries: THREE.BufferGeometry[] = []
 
       cloned.traverse((obj) => {
         if (!(obj as THREE.Mesh).isMesh) return
@@ -69,6 +73,11 @@ function RiggedAccessorySlot({
         mesh.castShadow = true
         mesh.receiveShadow = true
         mesh.frustumCulled = false
+
+        // Drop morph normals on hair/clothing to halve morph texture VRAM with zero visual loss
+        const { disposedGeometry, slotToLocalIndex } = compactMeshMorphTargets(mesh, false)
+        geometries.push(disposedGeometry)
+        bindings.push({ mesh, slotToLocalIndex })
 
         if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
           bindAccessoryToBodySkeleton(
@@ -119,27 +128,30 @@ function RiggedAccessorySlot({
           mesh.material = clothMat
           mats.push(clothMat)
         }
-
-        foundMeshes.push(mesh)
       })
 
-      return { clonedScene: cloned, meshes: foundMeshes, createdMaterials: mats }
+      // Apply current character morphs immediately so accessories appear fitted on frame 1
+      const initWeights = new Float32Array(ACTIVE_MORPH_COUNT)
+      const { body, face } = useStudioStore.getState()
+      writeMorphWeightsInto(initWeights, body, face, 0, 0, 0)
+      applyCompactedMorphWeights(bindings, initWeights, 1)
+
+      return { clonedScene: cloned, bindings, createdMaterials: mats, createdGeometries: geometries }
     },
     (res) => {
-      for (const mat of res.createdMaterials) {
-        mat.dispose()
-      }
+      for (const mat of res.createdMaterials) mat.dispose()
+      for (const geom of res.createdGeometries) geom.dispose()
     },
     [gltf.scene, bodyBonesByName, bodyBindMatrix, kind, slotKey],
   )
 
   useEffect(() => {
     if (!bundle) return
-    registerMeshes(slotKey, bundle.meshes)
+    registerBindings(slotKey, bundle.bindings)
     return () => {
-      registerMeshes(slotKey, [])
+      registerBindings(slotKey, [])
     }
-  }, [bundle, registerMeshes, slotKey])
+  }, [bundle, registerBindings, slotKey])
 
   useEffect(() => {
     if (!bundle) return
@@ -163,19 +175,19 @@ function RiggedAccessorySlot({
 }
 
 export function HumanCharacter() {
-  const gltf = useGLTF(BASE_BODY_URL)
+  const gltf = useOfficialGLTF(BASE_BODY_URL)
 
   const skinState = useStudioStore((s) => s.skin)
   const eyesHair = useStudioStore((s) => s.eyesHair)
   const wireframe = useStudioStore((s) => s.studio.wireframe)
 
-  const accessoryMeshMapRef = useRef<Map<string, THREE.Mesh[]>>(new Map())
+  const accessoryBindingMapRef = useRef<Map<string, CompactedMeshBinding[]>>(new Map())
 
-  const registerAccessoryMeshes = useCallback((key: string, meshes: THREE.Mesh[]) => {
-    if (meshes.length === 0) {
-      accessoryMeshMapRef.current.delete(key)
+  const registerAccessoryBindings = useCallback((key: string, bindings: CompactedMeshBinding[]) => {
+    if (bindings.length === 0) {
+      accessoryBindingMapRef.current.delete(key)
     } else {
-      accessoryMeshMapRef.current.set(key, meshes)
+      accessoryBindingMapRef.current.set(key, bindings)
     }
   }, [])
 
@@ -183,8 +195,9 @@ export function HumanCharacter() {
     () => {
       const texturePack = createProceduralSkinTexturePack()
       const cloned = cloneSkeleton(gltf.scene)
-      const bodyMeshes: THREE.Mesh[] = []
+      const bodyBindings: CompactedMeshBinding[] = []
       const createdMaterials: THREE.Material[] = []
+      const createdGeometries: THREE.BufferGeometry[] = []
 
       let skinMat: EnhancedSkinMaterial | null = null
       let irisMat: THREE.MeshPhysicalMaterial | null = null
@@ -202,17 +215,22 @@ export function HumanCharacter() {
         mesh.castShadow = true
         mesh.receiveShadow = true
         mesh.frustumCulled = false
-        bodyMeshes.push(mesh)
+
+        const orig = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+        const std = orig as THREE.MeshStandardMaterial
+        const matName = (std?.name || '').toLowerCase()
+
+        // Keep full morph normals on Skin for crisp studio lighting; drop morph normals on small/oral/card parts
+        const keepMorphNormals = matName === 'skin'
+        const { disposedGeometry, slotToLocalIndex } = compactMeshMorphTargets(mesh, keepMorphNormals)
+        createdGeometries.push(disposedGeometry)
+        bodyBindings.push({ mesh, slotToLocalIndex })
 
         if ((mesh as THREE.SkinnedMesh).isSkinnedMesh && !primarySkeleton) {
           const skinned = mesh as THREE.SkinnedMesh
           primarySkeleton = skinned.skeleton
           primaryBindMatrix = skinned.bindMatrix.clone()
         }
-
-        const orig = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
-        const std = orig as THREE.MeshStandardMaterial
-        const matName = (std?.name || '').toLowerCase()
 
         if (matName === 'skin') {
           skinMat = createSkinSubsurfaceMaterial({
@@ -303,6 +321,7 @@ export function HumanCharacter() {
             clearcoatRoughness: 0.14,
             side: THREE.DoubleSide,
           })
+          mesh.castShadow = false
           mesh.material = oralMat
           createdMaterials.push(oralMat)
         }
@@ -318,17 +337,21 @@ export function HumanCharacter() {
         boneRestMap = captureBoneRestState(skel)
       }
 
-      // Immediately synchronize initial skin & eye params so first frame renders with exact values
+      // Immediately apply initial skin & morph values so frame 1 is clean and accurate
       const initState = useStudioStore.getState()
       if (skinMat) {
         updateSkinMaterial(skinMat, initState.skin, initState.studio.wireframe)
       }
+      const initWeights = new Float32Array(ACTIVE_MORPH_COUNT)
+      writeMorphWeightsInto(initWeights, initState.body, initState.face, 0, 0, 0)
+      applyCompactedMorphWeights(bodyBindings, initWeights, 1)
 
       return {
         texturePack,
         clonedScene: cloned,
-        bodyMeshes,
+        bodyBindings,
         createdMaterials,
+        createdGeometries,
         skinMat: skinMat as EnhancedSkinMaterial | null,
         irisMat: irisMat as THREE.MeshPhysicalMaterial | null,
         corneaMat: corneaMat as THREE.MeshPhysicalMaterial | null,
@@ -341,9 +364,8 @@ export function HumanCharacter() {
       }
     },
     (res) => {
-      for (const mat of res.createdMaterials) {
-        mat.dispose()
-      }
+      for (const mat of res.createdMaterials) mat.dispose()
+      for (const geom of res.createdGeometries) geom.dispose()
       res.texturePack.dispose()
     },
     [gltf.scene],
@@ -385,6 +407,8 @@ export function HumanCharacter() {
     }
   }, [eyesHair.hairColor, eyesHair.irisColor, eyesHair.irisDepth, rigBundle, wireframe])
 
+  // Zero-allocation reusable frame buffers
+  const morphWeightsBufRef = useRef(new Float32Array(ACTIVE_MORPH_COUNT))
   const blinkTimerRef = useRef({ nextBlinkAt: 2.6, blinkProgress: -1 })
   const tempQuatRef = useRef(new THREE.Quaternion())
   const tempEulerRef = useRef(new THREE.Euler())
@@ -410,15 +434,16 @@ export function HumanCharacter() {
       }
     }
 
-    const lookX = Math.sin(t * 0.43) * 0.06 + Math.sin(t * 1.17) * 0.025
-    const lookY = Math.cos(t * 0.31) * 0.035
+    const lookX = Math.sin(t * 0.43) * 0.055 + Math.sin(t * 1.17) * 0.02
+    const lookY = Math.cos(t * 0.31) * 0.03
 
-    const weights = computeMorphWeights(body, face, blinkWeight, lookX, lookY)
+    const weights = morphWeightsBufRef.current
+    writeMorphWeightsInto(weights, body, face, blinkWeight, lookX, lookY)
     const smoothAlpha = 1 - Math.exp(-delta * 14)
 
-    applyMorphWeightsToMeshes(rigBundle.bodyMeshes, weights, smoothAlpha)
-    for (const accMeshes of accessoryMeshMapRef.current.values()) {
-      applyMorphWeightsToMeshes(accMeshes, weights, smoothAlpha)
+    applyCompactedMorphWeights(rigBundle.bodyBindings, weights, smoothAlpha)
+    for (const accBindings of accessoryBindingMapRef.current.values()) {
+      applyCompactedMorphWeights(accBindings, weights, smoothAlpha)
     }
 
     const spine02 = rigBundle.boneRestMap.get('spine_02')
@@ -427,29 +452,29 @@ export function HumanCharacter() {
     const clavL = rigBundle.boneRestMap.get('clavicle_l')
     const clavR = rigBundle.boneRestMap.get('clavicle_r')
 
-    const breath = Math.sin(t * 1.45) * 0.012
+    const breath = Math.sin(t * 1.45) * 0.011
     if (spine02) {
       tempEulerRef.current.set(breath, 0, 0)
       tempQuatRef.current.setFromEuler(tempEulerRef.current)
       spine02.bone.quaternion.copy(spine02.restQuaternion).multiply(tempQuatRef.current)
     }
     if (neck) {
-      tempEulerRef.current.set(-breath * 0.5, Math.sin(t * 0.37) * 0.018, 0)
+      tempEulerRef.current.set(-breath * 0.45, Math.sin(t * 0.37) * 0.016, 0)
       tempQuatRef.current.setFromEuler(tempEulerRef.current)
       neck.bone.quaternion.copy(neck.restQuaternion).multiply(tempQuatRef.current)
     }
     if (head) {
-      tempEulerRef.current.set(Math.cos(t * 0.29) * 0.01, Math.sin(t * 0.41) * 0.024, 0)
+      tempEulerRef.current.set(Math.cos(t * 0.29) * 0.008, Math.sin(t * 0.41) * 0.02, 0)
       tempQuatRef.current.setFromEuler(tempEulerRef.current)
       head.bone.quaternion.copy(head.restQuaternion).multiply(tempQuatRef.current)
     }
 
-    const shoulderOffset = body.shoulderWidth * 0.026
+    const shoulderOffset = body.shoulderWidth * 0.024
     if (clavL) {
-      applyWorldOffsetToBone(clavL, shoulderOffset, breath * 0.14, 0)
+      applyWorldOffsetToBone(clavL, shoulderOffset, breath * 0.12, 0)
     }
     if (clavR) {
-      applyWorldOffsetToBone(clavR, -shoulderOffset, breath * 0.14, 0)
+      applyWorldOffsetToBone(clavR, -shoulderOffset, breath * 0.12, 0)
     }
   })
 
@@ -473,7 +498,7 @@ export function HumanCharacter() {
             colorHex={eyesHair.hairColor}
             roughness={eyesHair.hairRoughness}
             wireframe={wireframe}
-            registerMeshes={registerAccessoryMeshes}
+            registerBindings={registerAccessoryBindings}
           />
         </Suspense>
       )}
@@ -489,7 +514,7 @@ export function HumanCharacter() {
             colorHex={eyesHair.outfitColor}
             roughness={0.86}
             wireframe={wireframe}
-            registerMeshes={registerAccessoryMeshes}
+            registerBindings={registerAccessoryBindings}
           />
           <RiggedAccessorySlot
             slotKey="cloth_shorts"
@@ -500,7 +525,7 @@ export function HumanCharacter() {
             colorHex={eyesHair.outfitColor}
             roughness={0.88}
             wireframe={wireframe}
-            registerMeshes={registerAccessoryMeshes}
+            registerBindings={registerAccessoryBindings}
           />
         </Suspense>
       )}

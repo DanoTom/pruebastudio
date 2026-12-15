@@ -163,7 +163,7 @@ export function StudioLighting() {
       />
 
       {/* Procedural HDRI-grade Photographic Softbox IBL Environment (re-bakes cleanly per preset) */}
-      <Environment key={lightingPreset} resolution={256} frames={1} environmentIntensity={envIntensity}>
+      <Environment key={lightingPreset} resolution={128} frames={1} environmentIntensity={envIntensity}>
         {lightingPreset === 'studio3pt' && (
           <>
             {/* Overhead studio octabox */}

@@ -68,7 +68,7 @@ export const InspectorPanel: React.FC = () => {
   return (
     <aside
       aria-label="Inspector de parámetros"
-      className="pointer-events-auto fixed right-5 top-[72px] bottom-[84px] z-20 w-[312px] studio-glass rounded-2xl flex flex-col overflow-hidden"
+      className="pointer-events-auto fixed right-3 xl:right-5 top-[66px] bottom-[76px] z-20 w-[272px] xl:w-[304px] studio-glass rounded-2xl flex flex-col overflow-hidden"
     >
       {/* Inspector Header */}
       <div className="px-4 py-3.5 border-b border-white/[0.08] flex-shrink-0">

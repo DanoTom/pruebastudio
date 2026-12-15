@@ -36,13 +36,13 @@ export const TopHeader: React.FC = () => {
   const heightCm = heightSliderToCm(heightSlider, buildSlider)
   const activeModeLabel =
     modelMode === 'cc0_makehuman'
-      ? 'MakeHuman CC0 · 92 Morphs'
+      ? 'MakeHuman CC0 · 55 Morphs'
       : modelMode === 'procedural'
         ? 'Malla Procedural SSS'
         : customGlbName ?? 'GLB Externo'
 
   return (
-    <header className="pointer-events-none fixed top-0 inset-x-0 z-20 flex items-center justify-between px-5 pt-4 gap-4">
+    <header className="pointer-events-none fixed top-0 inset-x-0 z-20 flex items-center justify-between px-3 xl:px-5 pt-3.5 gap-3">
       {/* Studio Brand Identity */}
       <div className="pointer-events-auto studio-glass-pill rounded-xl px-3.5 py-2 flex items-center gap-3">
         <div className="w-7 h-7 rounded-lg bg-[#dfba7a]/15 border border-[#dfba7a]/35 flex items-center justify-center">

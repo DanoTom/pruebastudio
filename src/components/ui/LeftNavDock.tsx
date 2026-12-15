@@ -78,7 +78,7 @@ export const LeftNavDock: React.FC = () => {
   return (
     <aside
       aria-label="Categorías del creador de personaje"
-      className="pointer-events-none fixed left-5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-3 w-[212px]"
+      className="pointer-events-none fixed left-3 xl:left-5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2.5 w-[186px] xl:w-[208px]"
     >
       <nav className="pointer-events-auto studio-glass rounded-2xl p-2 flex flex-col gap-1">
         <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#7e828d]">

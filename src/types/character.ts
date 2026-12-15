@@ -260,8 +260,8 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPresetConfig> = {
   full: {
     id: 'full',
     label: 'Cuerpo Completo',
-    position: [0.0, 1.06, 3.05],
-    target: [0.0, 0.92, 0.0],
+    position: [0.0, 1.02, 3.45],
+    target: [0.0, 0.86, 0.0],
     fov: 35,
   },
   portrait: {

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, useProgress } from '@react-three/drei'
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { ToneMappingMode } from 'postprocessing'
+import { SMAAPreset, ToneMappingMode } from 'postprocessing'
 import { useStudioStore } from '../../store/useStudioStore'
 import { CycloramaStudio } from './CycloramaStudio'
 import { StudioLighting } from './StudioLighting'
@@ -182,12 +182,13 @@ function PostProcessingStack() {
     <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
       <Bloom
         mipmapBlur
+        levels={4}
         luminanceThreshold={1.08}
         luminanceSmoothing={0.28}
         intensity={bloomIntensity}
       />
       <Vignette eskil={false} offset={0.28} darkness={vignetteDarkness} />
-      <SMAA />
+      <SMAA preset={SMAAPreset.MEDIUM} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   )
@@ -199,8 +200,8 @@ export function StudioCanvas() {
       <div className="fixed inset-0 z-0 select-none">
         <Canvas
           shadows
-          dpr={[1, 1.75]}
-          camera={{ position: [0, 1.06, 3.05], fov: 35, near: 0.05, far: 45 }}
+          dpr={[1, 1.5]}
+          camera={{ position: [0, 1.02, 3.45], fov: 35, near: 0.05, far: 45 }}
           gl={{
             antialias: false,
             alpha: true,
