@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+:root {
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --studio-glass-bg: rgba(15, 16, 19, 0.76);
+  --studio-glass-bg-strong: rgba(12, 13, 16, 0.86);
+  --studio-glass-surface: rgba(255, 255, 255, 0.045);
+  --studio-glass-surface-hover: rgba(255, 255, 255, 0.085);
+  --studio-border: rgba(255, 255, 255, 0.095);
+  --studio-border-strong: rgba(255, 255, 255, 0.17);
+
+  --studio-text-primary: #f2f1ee;
+  --studio-text-secondary: #a1a4ad;
+  --studio-text-muted: #6e727c;
+
+  --studio-accent: #dfba7a;
+  --studio-accent-soft: rgba(223, 186, 122, 0.16);
+  --studio-accent-strong: #eccd96;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background-color: #eceef1;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile dark obsidian glassmorphism tuned for high-key white cyclorama contrast */
+.studio-glass {
+  background: var(--studio-glass-bg);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid var(--studio-border);
+  box-shadow:
+    0 18px 42px -14px rgba(10, 12, 16, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.studio-glass-pill {
+  background: var(--studio-glass-bg-strong);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  border: 1px solid var(--studio-border);
+  box-shadow:
+    0 12px 30px -10px rgba(10, 12, 16, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* Minimal dark scrollbar inside inspector */
+.studio-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* Precision studio range sliders */
+input[type='range'].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+input[type='range'].studio-slider:focus {
+  outline: none;
+}
+
+input[type='range'].studio-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+input[type='range'].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border-radius: 999px;
+  background: #f5f4f0;
+  border: 2px solid #16181d;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+input[type='range'].studio-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+  background: var(--studio-accent-strong);
+}
+
+input[type='range'].studio-slider:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+  background: var(--studio-accent);
+}
+
+input[type='range'].studio-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+input[type='range'].studio-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: #f5f4f0;
+  border: 2px solid #16181d;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
